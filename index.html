@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>一天到晚游泳的鱼 · 技术博客</title>
+<style>
+:root{--bg:#0f1117;--card:#171a23;--text:#d8dce6;--muted:#8b93a7;--accent:#5b8def;--green:#3fb27f;--border:#232836}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;line-height:1.7;max-width:860px;margin:0 auto;padding:0 20px}
+header{padding:60px 0 30px;border-bottom:1px solid var(--border)}
+h1{font-size:1.9em;letter-spacing:.5px}
+h1 span{color:var(--accent)}
+.tagline{color:var(--muted);margin-top:8px;font-size:.95em}
+main{padding:30px 0}
+.post{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:26px 30px;margin-bottom:22px;transition:border-color .2s}
+.post:hover{border-color:var(--accent)}
+.post h2{font-size:1.25em;margin-bottom:10px}
+.post h2 a{color:var(--text);text-decoration:none}
+.post h2 a:hover{color:var(--accent)}
+.post p{color:var(--muted);font-size:.92em}
+.meta{display:flex;gap:14px;margin-top:14px;font-size:.8em;color:var(--muted);flex-wrap:wrap}
+.meta .cat{background:rgba(91,141,239,.15);color:var(--accent);padding:2px 10px;border-radius:10px}
+.meta .lab{background:rgba(63,178,127,.12);color:var(--green);padding:2px 10px;border-radius:10px}
+footer{border-top:1px solid var(--border);padding:28px 0 50px;color:var(--muted);font-size:.85em;text-align:center}
+footer a{color:var(--muted)}
+@media (prefers-color-scheme: light){
+  :root{--bg:#f7f8fa;--card:#fff;--text:#24292f;--muted:#57606a;--border:#e4e7ec}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>一天到晚游泳的鱼 <span>.blog</span></h1>
+  <p class="tagline">窥天地之奥，而达造化之极 —— 记录技术实践与思考</p>
+</header>
+<main>
+
+  <article class="post">
+    <h2><a href="posts/blockchain-intro.html">区块链技术完全讲解（基础篇 + 进阶篇）</a></h2>
+    <p>从分布式账本、共识机制、智能合约，到交易生命周期、Merkle 树、零知识证明、DeFi 与安全模型——16 章系统理解区块链。</p>
+    <div class="meta">
+      <span class="cat">区块链</span>
+      <span class="lab">原创</span>
+      <span>2026-12-21</span>
+      <span>⏱ 约 25 分钟</span>
+    </div>
+  </article>
+
+  <article class="post">
+    <h2><a href="posts/mini-blockchain.html">用 300 行 Python 从零实现一个迷你区块链</a></h2>
+    <p>零依赖、纯标准库：secp256k1 椭圆曲线签名（比特币同款曲线）+ PoW 挖矿 + 交易签名验证 + 整链篡改检测。附完整代码与运行实录：伪造签名被拒、篡改历史区块被当场识破。</p>
+    <div class="meta">
+      <span class="cat">区块链</span><span class="cat">Python</span>
+      <span class="lab">原创</span><span class="lab">实战</span>
+      <span>2026-12-21</span>
+      <span>⏱ 约 15 分钟</span>
+    </div>
+  </article>
+
+</main>
+<footer>
+  <p>Powered by GitHub Pages · <a href="https://github.com/">GitHub</a> · 由 OpenCode AI 协作维护</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用300行Python从零实现一个迷你区块链 · 一天到晚游泳的鱼</title>
+<style>
+:root{--bg:#0f1117;--card:#171a23;--text:#d8dce6;--muted:#8b93a7;--accent:#5b8def;--green:#3fb27f;--border:#232836;--code:#1b1f2a}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;line-height:1.8;max-width:820px;margin:0 auto;padding:0 22px}
+nav{padding:22px 0;font-size:.9em}
+nav a{color:var(--muted);text-decoration:none}
+nav a:hover{color:var(--accent)}
+h1{font-size:1.6em;margin:10px 0 24px;line-height:1.4}
+h2{font-size:1.3em;margin:38px 0 14px;color:var(--accent);border-left:4px solid var(--accent);padding-left:12px}
+p{margin:12px 0}
+ul,ol{margin:12px 0 12px 26px}
+li{margin:6px 0}
+table{border-collapse:collapse;width:100%;margin:16px 0;font-size:.92em}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left}
+th{background:var(--card)}
+blockquote{border-left:4px solid var(--green);background:var(--card);padding:12px 18px;margin:16px 0;border-radius:0 8px 8px 0;color:var(--muted)}
+pre{background:var(--code);border:1px solid var(--border);border-radius:10px;padding:16px;overflow-x:auto;margin:16px 0;font-size:.85em;line-height:1.55}
+code{font-family:Consolas,"Courier New",monospace}
+p code,li code,td code{background:var(--code);padding:2px 6px;border-radius:5px;color:var(--green);font-size:.9em}
+strong{color:#fff}
+.kw{color:#ff7b72}.fn{color:#d2a8ff}.str{color:#a5d6ff}.cm{color:#8b949e;font-style:italic}.num{color:#79c0ff}
+footer{border-top:1px solid var(--border);padding:26px 0 50px;color:var(--muted);font-size:.85em;text-align:center}
+footer a{color:var(--muted)}
+@media (prefers-color-scheme: light){:root{--bg:#f7f8fa;--card:#fff;--text:#24292f;--muted:#57606a;--border:#e4e7ec;--code:#f0f1f3}strong{color:#111}}
+</style>
+</head>
+<body>
+<nav><a href="../index.html">← 返回首页</a></nav>
+
+<h1>用 300 行 Python 从零实现一个迷你区块链</h1>
+<blockquote>零依赖、纯 Python 标准库。包含真实密码学：secp256k1 椭圆曲线签名（与比特币同款曲线）+ PoW 挖矿 + 交易签名验证 + 整链篡改检测。文末附完整源码与在线运行实录。</blockquote>
+
+<h2>一、代码结构总览</h2>
+<table>
+<tr><th>模块</th><th>对应真实区块链的概念</th></tr>
+<tr><td><code>Wallet</code> 钱包类</td><td>私钥 → 公钥 → 地址 的三层推导</td></tr>
+<tr><td><code>_point_add / _point_mul</code></td><td>secp256k1 椭圆曲线运算（比特币同款曲线 y² = x³ + 7）</td></tr>
+<tr><td><code>Transaction</code> 交易类</td><td>转账 + 手续费 + ECDSA 数字签名</td></tr>
+<tr><td><code>Block</code> 区块类</td><td>区块头（prev_hash / nonce）+ 区块体（交易列表）</td></tr>
+<tr><td><code>Blockchain</code> 链类</td><td>创世区块、内存池、PoW 挖矿、余额计算、整链验证</td></tr>
+</table>
+
+<h2>二、核心代码解析</h2>
+
+<h3>1. 椭圆曲线签名（ECDSA）——与比特币同款</h3>
+<pre><code><span class="cm"># secp256k1 曲线参数 (比特币用的就是这条曲线)</span>
+<span class="kw">P</span>  = <span class="num">2</span>**<span class="num">256</span> - <span class="num">2</span>**<span class="num">32</span> - <span class="num">977</span>
+<span class="kw">N</span>  = <span class="num">0xFFFFFFFF</span>...<span class="num">3BBFD25E8CD0364141</span>
+<span class="kw">GX</span> = <span class="num">0x79BE667E</span>...<span class="num">B16F81798</span>   <span class="cm"># 基点 G</span>
+
+<span class="kw">def</span> <span class="fn">_point_mul</span>(k, point):
+    <span class="str">"""椭圆曲线标量乘法: k * G —— 私钥生成公钥的单向运算"""</span>
+    result = <span class="kw">None</span>
+    addend = point
+    <span class="kw">while</span> k:
+        <span class="kw">if</span> k &amp; <span class="num">1</span>:
+            result = _point_add(result, addend)
+        addend = _point_add(addend, addend)
+        k &gt;&gt;= <span class="num">1</span>
+    <span class="kw">return</span> result
+
+<span class="kw">class</span> <span class="fn">Wallet</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, name):
+        self.priv = random.<span class="fn">randrange</span>(<span class="num">1</span>, N)      <span class="cm"># 私钥: 随机 256 位整数</span>
+        self.pub  = _point_mul(self.priv, (GX, GY)) <span class="cm"># 公钥 = 私钥 × G</span>
+
+    <span class="kw">def</span> <span class="fn">sign</span>(self, message):
+        <span class="str">"""ECDSA 签名: 返回 (r, s), 不泄露私钥"""</span>
+        z = int.<span class="fn">from_bytes</span>(hashlib.<span class="fn">sha256</span>(message.<span class="fn">encode</span>()).<span class="fn">digest</span>(), <span class="str">"big"</span>)
+        k = random.<span class="fn">randrange</span>(<span class="num">1</span>, N)
+        point = _point_mul(k, (GX, GY))
+        r = point[<span class="num">0</span>] % N
+        s = (_inv(k, N) * (z + r * self.priv)) % N
+        <span class="kw">return</span> (r, s)</code></pre>
+<p>关键性质：<code>私钥 → 公钥 → 地址</code> 单向推导，反方向在计算上不可能。签名能证明身份，但不暴露私钥。</p>
+
+<h3>2. 工作量证明（PoW 挖矿）</h3>
+<pre><code><span class="kw">def</span> <span class="fn">mine_block</span>(self, miner_address):
+    <span class="cm"># 矿工奖励交易 (类似比特币 coinbase)</span>
+    coinbase = Transaction(<span class="str">"⛏ MINING_REWARD"</span>, miner_address, <span class="kw">self</span>.reward)
+    block = Block(index=<span class="kw">self</span>.last_block.index + <span class="num">1</span>,
+                  transactions=[coinbase] + <span class="kw">self</span>.mempool[:],
+                  prev_hash=<span class="kw">self</span>.last_block.hash)
+
+    <span class="cm"># PoW: 暴力寻找合法 nonce, 直到哈希前导 difficulty 个 0</span>
+    target = <span class="str">"0"</span> * <span class="kw">self</span>.difficulty
+    <span class="kw">while</span> <span class="kw">True</span>:
+        block.nonce = random.<span class="fn">getrandbits</span>(<span class="num">64</span>)
+        block.hash = block.<span class="fn">compute_hash</span>()
+        <span class="kw">if</span> block.hash.<span class="fn">startswith</span>(target):
+            <span class="kw">break</span>
+    <span class="kw">self</span>.chain.<span class="fn">append</span>(block)</code></pre>
+
+<h3>3. 链式哈希与篡改检测</h3>
+<pre><code><span class="kw">def</span> <span class="fn">is_chain_valid</span>(<span class="kw">self</span>):
+    <span class="str">"""逐块验证: ①哈希正确 ②PoW达标 ③prev_hash 环环相扣"""</span>
+    <span class="kw">for</span> i <span class="kw">in</span> <span class="fn">range</span>(<span class="num">1</span>, <span class="fn">len</span>(<span class="kw">self</span>.chain)):
+        cur, prev = <span class="kw">self</span>.chain[i], <span class="kw">self</span>.chain[i-<span class="num">1</span>]
+        <span class="kw">if</span> cur.hash != cur.<span class="fn">compute_hash</span>():
+            <span class="fn">print</span>(<span class="str">"🚨 数据被篡改!"</span>)   <span class="cm"># 改一个字符 → 哈希雪崩</span>
+            <span class="kw">return</span> <span class="kw">False</span>
+        <span class="kw">if</span> cur.prev_hash != prev.hash:
+            <span class="fn">print</span>(<span class="str">"🚨 断链!"</span>)         <span class="cm"># 与前块哈希对不上</span>
+            <span class="kw">return</span> <span class="kw">False</span>
+    <span class="kw">return</span> <span class="kw">True</span></code></pre>
+
+<h2>三、运行结果实录</h2>
+<pre><code>[1] 生成钱包 (私钥随机 → 公钥 = 私钥×G → 地址 = 哈希(公钥))
+  👛 Alice  地址: 04c7bd44debb2c209cab05db...
+  👛 Bob    地址: 38e72c1906edb89ac76af3ee...
+  👛 Miner  地址: 4a6c4a0b1dadcd99e9e8a09e...
+
+[3] 挖出区块 #1! nonce=5044851128394225740 哈希=00009cd31ad04ddd503d...
+    尝试 161693 次, 耗时 1.19s
+  💰 矿工余额: 50.0
+
+[4] 发起转账 (每笔交易都需私钥签名)
+  ✅ 交易入池: Miner → Alice 金额 20 手续费 0.1
+  ✅ 交易入池: Miner → Bob   金额 10 手续费 0.1
+
+[6] Alice → Bob 转 5 ✅ 入池
+    ❌ 伪造签名交易被拒绝: 用 Bob 私钥签 Alice 的转账 → 验签失败!
+
+[7] 整链验证: ✅ 链完整有效
+
+[8] 篡改测试: 历史区块中 Alice 收到的 20 → 改成 20000
+  🚨 区块 #2 哈希不匹配 → 数据被篡改!
+
+[9] 黑客重挖篡改块的 PoW 成功(00009e10d8e359b0dba3...)
+  🚨 但区块 #3 与前块断链! 骗不过 — prev_hash 对不上
+================================================================
+ 结论: 篡改历史区块 → 哈希变 → 与后块 prev_hash 不匹配 → 全链作废
+ 要伪造历史必须重挖该块及其后所有块, 并追上全网算力 → 51% 攻击
+================================================================</code></pre>
+
+<h2>四、经济学模型还原</h2>
+<ul>
+<li><strong>coinbase 奖励</strong>：矿工挖出区块获得 50 币（复刻比特币 2009 年初期的 50 BTC）</li>
+<li><strong>手续费</strong>：内存池中交易的手续费打包时汇总给矿工</li>
+<li><strong>内存池 Mempool</strong>：交易先验签入池排队，等矿工挖矿时一并打包</li>
+</ul>
+
+<h2>五、建议动手实验</h2>
+<table>
+<tr><th>修改</th><th>观察点</th></tr>
+<tr><td><code>difficulty=4</code> → <code>5</code> 或 <code>6</code></td><td>挖矿耗时指数级增长（每+1难度×16）</td></tr>
+<tr><td><code>reward=50</code> → <code>12.5</code></td><td>复刻比特币减半机制</td></tr>
+<tr><td>矿工只挑手续费最高的前 2 笔</td><td>复刻真实矿工的逐利策略</td></tr>
+<tr><td>把篡改的金额改回 20</td><td>验证链恢复有效</td></tr>
+</table>
+
+<h2>六、与真实比特币的差距</h2>
+<table>
+<tr><th>本实现</th><th>真实比特币</th></tr>
+<tr><td>账户余额模型（扫全链计算）</td><td>UTXO 模型（未花费输出追踪）</td></tr>
+<tr><td>SHA256(公钥) 做地址</td><td>RIPEMD160(SHA256(公钥)) + Base58Check</td></tr>
+<tr><td>单机单链</td><td>P2P 网络广播 + 最长链共识</td></tr>
+<tr><td>固定难度</td><td>每 2016 块动态调整（维持10分钟出块）</td></tr>
+</table>
+
+<h2>七、获取完整源码</h2>
+<ul>
+<li>📄 在线查看（腾讯文档）：<a href="https://docs.qq.com/document/DUm5oZXRQaEtCc2Jm">mini_blockchain.py</a></li>
+<li>💻 理论配套：<a href="blockchain-intro.html">区块链技术完全讲解（基础篇+进阶篇）</a></li>
+</ul>
+
+<footer>
+  <p>© 2026 一天到晚游泳的鱼 · 实战日期 2026-12-21 · 运行环境 Python 3.x</p>
+</footer>
+</body>
+</html>

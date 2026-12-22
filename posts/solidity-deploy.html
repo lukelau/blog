@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solidity 实战：从零写合约到部署上以太坊测试网 · 一天到晚游泳的鱼</title>
+<style>
+:root{--bg:#0f1117;--card:#171a23;--text:#d8dce6;--muted:#8b93a7;--accent:#5b8def;--green:#3fb27f;--border:#232836;--code:#1b1f2a}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;line-height:1.8;max-width:820px;margin:0 auto;padding:0 22px}
+nav{padding:22px 0;font-size:.9em}
+nav a{color:var(--muted);text-decoration:none}
+nav a:hover{color:var(--accent)}
+h1{font-size:1.6em;margin:10px 0 24px;line-height:1.4}
+h2{font-size:1.3em;margin:38px 0 14px;color:var(--accent);border-left:4px solid var(--accent);padding-left:12px}
+h3{font-size:1.1em;margin:24px 0 10px;color:var(--green)}
+p{margin:12px 0}
+ul,ol{margin:12px 0 12px 26px}
+li{margin:6px 0}
+table{border-collapse:collapse;width:100%;margin:16px 0;font-size:.92em}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left}
+th{background:var(--card)}
+blockquote{border-left:4px solid var(--green);background:var(--card);padding:12px 18px;margin:16px 0;border-radius:0 8px 8px 0;color:var(--muted)}
+pre{background:var(--code);border:1px solid var(--border);border-radius:10px;padding:16px;overflow-x:auto;margin:16px 0;font-size:.85em;line-height:1.55}
+code{font-family:Consolas,"Courier New",monospace}
+p code,li code,td code{background:var(--code);padding:2px 6px;border-radius:5px;color:var(--green);font-size:.9em}
+strong{color:#fff}
+.kw{color:#ff7b72}.fn{color:#d2a8ff}.str{color:#a5d6ff}.cm{color:#8b949e;font-style:italic}.num{color:#79c0ff}
+.addr{color:#f0c674;word-break:break-all}
+footer{border-top:1px solid var(--border);padding:26px 0 50px;color:var(--muted);font-size:.85em;text-align:center}
+footer a{color:var(--muted)}
+@media (prefers-color-scheme: light){:root{--bg:#f7f8fa;--card:#fff;--text:#24292f;--muted:#57606a;--border:#e4e7ec;--code:#f0f1f3}strong{color:#111}}
+</style>
+</head>
+<body>
+<nav><a href="../index.html">← 返回首页</a></nav>
+
+<h1>Solidity 实战：从零写合约到部署上以太坊测试网</h1>
+<blockquote>环境：Windows + Node.js + solc 0.9 + ethers 6 · 网络：Sepolia 测试网（PoS）· 全程零成本，附真实链上交易记录</blockquote>
+
+<h2>一、开发环境（全部免费）</h2>
+<table>
+<tr><th>工具</th><th>作用</th></tr>
+<tr><td>solc（solcjs）</td><td>把 .sol 源码编译成 EVM 字节码 + ABI</td></tr>
+<tr><td>ethers v6</td><td>签名交易、与链上合约交互的 JS 库</td></tr>
+<tr><td>公共 RPC 节点</td><td>连入 Sepolia 网络的入口（无需自建节点）</td></tr>
+<tr><td>PoW 水龙头</td><td>浏览器"挖矿"免费领测试币（2.5 SepETH）</td></tr>
+</table>
+
+<h2>二、第一个合约：Bank.sol</h2>
+<pre><code><span class="cm">// SPDX-License-Identifier: MIT</span>
+<span class="kw">pragma solidity</span> ^<span class="num">0.9.0</span>;
+
+<span class="kw">contract</span> <span class="fn">Bank</span> {
+    <span class="cm">// 状态变量: 永久存储在区块链上</span>
+    <span class="kw">mapping</span>(<span class="kw">address</span> =&gt; <span class="kw">uint256</span>) <span class="kw">public</span> balances;
+    <span class="kw">address</span> <span class="kw">public</span> owner;
+
+    <span class="cm">// 事件: 写入日志, 链下监听</span>
+    <span class="kw">event</span> <span class="fn">Deposit</span>(<span class="kw">address indexed</span> who, <span class="kw">uint256</span> amount);
+
+    <span class="kw">constructor</span>() {
+        owner = <span class="kw">msg</span>.sender;    <span class="cm">// 部署者</span>
+    }
+
+    <span class="cm">// payable: 可随调用转入以太币</span>
+    <span class="kw">function</span> <span class="fn">deposit</span>() <span class="kw">public payable</span> {
+        <span class="kw">require</span>(<span class="kw">msg</span>.value &gt; <span class="num">0</span>, <span class="str">"deposit must be &gt; 0"</span>);
+        balances[<span class="kw">msg</span>.sender] += <span class="kw">msg</span>.value;
+        <span class="kw">emit</span> <span class="fn">Deposit</span>(<span class="kw">msg</span>.sender, <span class="kw">msg</span>.value);
+    }
+
+    <span class="cm">// Checks-Effects-Interactions: 先改状态再转账, 防重入攻击</span>
+    <span class="kw">function</span> <span class="fn">withdraw</span>(<span class="kw">uint256</span> amount) <span class="kw">public</span> {
+        <span class="kw">require</span>(balances[<span class="kw">msg</span>.sender] &gt;= amount, <span class="str">"insufficient balance"</span>);
+        balances[<span class="msg">sender</span>] -= amount;              <span class="cm">// ① Effects</span>
+        (<span class="kw">bool</span> ok,) = <span class="kw">msg</span>.sender.<span class="fn">call</span>{value: amount}(<span class="str">""</span>); <span class="cm">// ② Interactions</span>
+        <span class="kw">require</span>(ok, <span class="str">"transfer failed"</span>);
+    }
+
+    <span class="cm">// view 只读: 本地调用免 Gas</span>
+    <span class="kw">function</span> <span class="fn">myBalance</span>() <span class="kw">public view returns</span> (<span class="kw">uint256</span>) {
+        <span class="kw">return</span> balances[<span class="kw">msg</span>.sender];
+    }
+}</code></pre>
+
+<h2>三、四个高频全局变量</h2>
+<table>
+<tr><th>变量</th><th>含义</th><th>场景</th></tr>
+<tr><td><code>msg.sender</code></td><td>本次调用者地址</td><td>权限判断的基石</td></tr>
+<tr><td><code>msg.value</code></td><td>随调用转入的以太币（wei）</td><td>收款金额</td></tr>
+<tr><td><code>block.timestamp</code></td><td>出块时间戳</td><td>时间锁/投票期</td></tr>
+<tr><td><code>address(this)</code></td><td>合约自身地址</td><td>合约持有资产</td></tr>
+</table>
+
+<h2>四、安全三件套</h2>
+<ul>
+<li><strong>检查-生效-交互</strong>（CEI）：先改自己账，再对外转账。顺序反了会被重入攻击（The DAO 事件 6000 万美元的教训）</li>
+<li><strong>require 及早失败</strong>：条件不满足立刻 revert，状态原子回滚，Gas 退还剩余</li>
+<li><strong>无后门原则</strong>：本合约 owner 也无法动别人的存款——真正的"代码即法律"</li>
+</ul>
+
+<h2>五、编译与部署</h2>
+<pre><code><span class="cm"># 编译 → 生成 EVM 字节码 + ABI</span>
+solcjs --bin --abi Bank.sol -o out/
+<span class="cm"># → solidity_Bank_sol_Bank.bin  (2079 bytes 字节码)</span>
+<span class="cm"># → solidity_Bank_sol_Bank.abi  (接口定义)</span>
+
+<span class="cm"># 部署 = 组装交易 → 私钥签名 → 广播 → 等确认</span>
+node deploy.js
+<span class="cm"># 交易哈希: 0x5bb55145cc79a7422b49435750dd60e507c1207670dcc88625f7f88bfbd9fffc</span>
+<span class="cm"># Gas: 3,418,003 (预估) → 上链实付极少</span></code></pre>
+
+<h2>六、链上交互实录（Sepolia 真实交易）</h2>
+<table>
+<tr><th>步骤</th><th>操作</th><th>链上结果</th></tr>
+<tr><td>①</td><td>deposit 0.01 ETH</td><td>✅ 合约余额 0.01（tx 0xa3cb...27ef）</td></tr>
+<tr><td>②</td><td>deposit 0.005 ETH</td><td>✅ 合约余额 0.015</td></tr>
+<tr><td>③</td><td>withdraw 0.006 ETH</td><td>✅ 余额 0.009，钱回到账户</td></tr>
+<tr><td>④</td><td><strong>withdraw 999 ETH（攻击测试）</strong></td><td>❌ <code>execution reverted: "insufficient balance"</code> 状态回滚零损失</td></tr>
+</table>
+<p>合约地址：<span class="addr">0x0031b57f8272D432D72Ec53568A3F194094a83f7</span><br>
+验证入口：<a href="https://sepolia.etherscan.io/address/0x0031b57f8272D432D72Ec53568A3F194094a83f7">sepolia.etherscan.io</a>（部署+3笔交易永久可查）</p>
+
+<blockquote>第④步是精华：require 拦截 → revert → 状态原子回滚。不是管理员拒绝你，是数学上无法取走不属于你的钱——这就是智能合约的确定性保证。</blockquote>
+
+<h2>七、ERC20 授权模型（MiniToken.sol 要点）</h2>
+<pre><code>approve(spender, 100)         <span class="cm">// 授权对方最多代花 100</span>
+transferFrom(owner, to, 40)   <span class="cm">// 对方代扣 40, 额度剩 60</span>
+transferFrom(owner, to, 500)  <span class="cm">// ❌ revert: allowance too low</span></code></pre>
+<p>DeFi 的地基：Uniswap 交易、Aave 借贷，全靠这对组合实现"代理支付"。</p>
+
+<h2>八、测试网 vs 主网</h2>
+<table>
+<tr><th></th><th>Sepolia 测试网</th><th>以太坊主网</th></tr>
+<tr><td>Gas 费</td><td>免费（水龙头领）</td><td>真实 ETH，部署约 $10-100</td></tr>
+<tr><td>数据</td><td>永久保存 ✅</td><td>永久保存</td></tr>
+<tr><td>代码差异</td><td colspan="2">零差异——同一份字节码可直接上主网</td></tr>
+</table>
+
+<footer>
+  <p>© 2026 一天到晚游泳的鱼 · 前篇：<a href="blockchain-intro.html">区块链完全讲解</a> / <a href="mini-blockchain.html">300行Python迷你区块链</a> · 2026-12-22</p>
+</footer>
+</body>
+</html>
